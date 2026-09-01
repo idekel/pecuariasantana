@@ -63,6 +63,111 @@ class ProjectControllerTest extends TestCase
         $response->assertUnauthorized();
     }
 
+    public function test_user_can_create_a_project(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $response = $this->postJson('/api/projects', [
+            'name' => 'Backyard Flock',
+            'type' => 'hens',
+        ]);
+
+        $response->assertCreated()
+            ->assertJsonPath('data.name', 'Backyard Flock')
+            ->assertJsonPath('data.type', 'hens')
+            ->assertJsonPath('data.yield_unit', 'eggs')
+            ->assertJsonPath('data.owner_id', $user->id)
+            ->assertJsonPath('data.is_owner', true);
+        $this->assertDatabaseHas('projects', [
+            'user_id' => $user->id,
+            'name' => 'Backyard Flock',
+            'type' => 'hens',
+        ]);
+    }
+
+    public function test_creating_a_project_requires_a_name_and_valid_type(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $response = $this->postJson('/api/projects', [
+            'type' => 'not_a_real_type',
+        ]);
+
+        $response->assertUnprocessable()->assertJsonValidationErrors(['name', 'type']);
+    }
+
+    public function test_guest_cannot_create_a_project(): void
+    {
+        $response = $this->postJson('/api/projects', [
+            'name' => 'Backyard Flock',
+            'type' => 'hens',
+        ]);
+
+        $response->assertUnauthorized();
+        $this->assertDatabaseCount('projects', 0);
+    }
+
+    public function test_owner_can_soft_delete_a_project(): void
+    {
+        $owner = User::factory()->create();
+        $project = Project::factory()->for($owner, 'owner')->create();
+        Sanctum::actingAs($owner);
+
+        $response = $this->deleteJson("/api/projects/{$project->id}");
+
+        $response->assertNoContent();
+        $this->assertSoftDeleted('projects', ['id' => $project->id]);
+    }
+
+    public function test_soft_deleted_project_is_no_longer_listed(): void
+    {
+        $owner = User::factory()->create();
+        $project = Project::factory()->for($owner, 'owner')->create();
+        Sanctum::actingAs($owner);
+
+        $this->deleteJson("/api/projects/{$project->id}")->assertNoContent();
+
+        $this->getJson('/api/projects')->assertOk()->assertJsonCount(0, 'data');
+    }
+
+    public function test_collaborator_cannot_delete_a_project(): void
+    {
+        $owner = User::factory()->create();
+        $collaborator = User::factory()->create();
+        $project = Project::factory()->for($owner, 'owner')->create();
+        $project->grantAccessTo($collaborator, $owner);
+        Sanctum::actingAs($collaborator);
+
+        $response = $this->deleteJson("/api/projects/{$project->id}");
+
+        $response->assertForbidden();
+        $this->assertDatabaseHas('projects', ['id' => $project->id, 'deleted_at' => null]);
+    }
+
+    public function test_user_without_access_cannot_delete_a_project(): void
+    {
+        $owner = User::factory()->create();
+        $stranger = User::factory()->create();
+        $project = Project::factory()->for($owner, 'owner')->create();
+        Sanctum::actingAs($stranger);
+
+        $response = $this->deleteJson("/api/projects/{$project->id}");
+
+        $response->assertForbidden();
+        $this->assertDatabaseHas('projects', ['id' => $project->id, 'deleted_at' => null]);
+    }
+
+    public function test_guest_cannot_delete_a_project(): void
+    {
+        $project = Project::factory()->create();
+
+        $response = $this->deleteJson("/api/projects/{$project->id}");
+
+        $response->assertUnauthorized();
+    }
+
     public function test_user_with_access_can_get_the_balance_between_sold_and_yielded_quantities(): void
     {
         $owner = User::factory()->create();

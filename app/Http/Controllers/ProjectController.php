@@ -2,11 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ProjectType;
 use App\Http\Resources\ProjectResource;
 use App\Models\Project;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\Response;
+use Illuminate\Validation\Rule;
 
 class ProjectController extends Controller
 {
@@ -24,6 +27,35 @@ class ProjectController extends Controller
             ->get();
 
         return ProjectResource::collection($projects);
+    }
+
+    /**
+     * Create a new project owned by the authenticated user.
+     */
+    public function store(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'type' => ['required', Rule::enum(ProjectType::class)],
+        ]);
+
+        $project = $request->user()->ownedProjects()->create($data);
+
+        return (new ProjectResource($project))
+            ->response()
+            ->setStatusCode(Response::HTTP_CREATED);
+    }
+
+    /**
+     * Soft delete a project. Only the owner may do this.
+     */
+    public function destroy(Request $request, Project $project): Response
+    {
+        abort_unless($project->isOwnedBy($request->user()), 403);
+
+        $project->delete();
+
+        return response()->noContent();
     }
 
     /**
