@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\Auth\AuthController;
+use App\Http\Controllers\ConsumableController;
+use App\Http\Controllers\ConsumableMovementController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\SaleController;
@@ -25,4 +27,13 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::get('/projects/{project}/expenses', [ExpenseController::class, 'index']);
     Route::post('/projects/{project}/expenses', [ExpenseController::class, 'store']);
+
+    Route::get('/projects/{project}/consumables', [ConsumableController::class, 'index']);
+    Route::post('/projects/{project}/consumables', [ConsumableController::class, 'store']);
+    Route::get('/consumables/{consumable}', [ConsumableController::class, 'show']);
+    Route::patch('/consumables/{consumable}', [ConsumableController::class, 'update']);
+
+    Route::get('/consumables/{consumable}/movements', [ConsumableMovementController::class, 'index']);
+    Route::post('/consumables/{consumable}/additions', [ConsumableMovementController::class, 'add']);
+    Route::post('/consumables/{consumable}/subtractions', [ConsumableMovementController::class, 'subtract']);
 });
