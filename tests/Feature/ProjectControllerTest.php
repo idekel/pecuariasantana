@@ -221,4 +221,105 @@ class ProjectControllerTest extends TestCase
 
         $response->assertUnauthorized();
     }
+
+    public function test_owner_can_assign_a_user_to_the_project_by_email(): void
+    {
+        $owner = User::factory()->create();
+        $collaborator = User::factory()->create();
+        $project = Project::factory()->for($owner, 'owner')->create();
+        Sanctum::actingAs($owner);
+
+        $response = $this->postJson("/api/projects/{$project->id}/collaborators", [
+            'email' => $collaborator->email,
+        ]);
+
+        $response->assertNoContent();
+        $this->assertDatabaseHas('project_user', [
+            'project_id' => $project->id,
+            'user_id' => $collaborator->id,
+        ]);
+    }
+
+    public function test_assigning_a_user_twice_is_idempotent(): void
+    {
+        $owner = User::factory()->create();
+        $collaborator = User::factory()->create();
+        $project = Project::factory()->for($owner, 'owner')->create();
+        Sanctum::actingAs($owner);
+
+        $this->postJson("/api/projects/{$project->id}/collaborators", ['email' => $collaborator->email])->assertNoContent();
+        $this->postJson("/api/projects/{$project->id}/collaborators", ['email' => $collaborator->email])->assertNoContent();
+
+        $this->assertDatabaseCount('project_user', 1);
+    }
+
+    public function test_assigning_a_non_existent_user_returns_a_validation_error(): void
+    {
+        $owner = User::factory()->create();
+        $project = Project::factory()->for($owner, 'owner')->create();
+        Sanctum::actingAs($owner);
+
+        $response = $this->postJson("/api/projects/{$project->id}/collaborators", [
+            'email' => 'nobody@example.com',
+        ]);
+
+        $response->assertUnprocessable()->assertJsonValidationErrors(['email']);
+        $this->assertDatabaseCount('project_user', 0);
+    }
+
+    public function test_assigning_a_user_requires_a_valid_email(): void
+    {
+        $owner = User::factory()->create();
+        $project = Project::factory()->for($owner, 'owner')->create();
+        Sanctum::actingAs($owner);
+
+        $response = $this->postJson("/api/projects/{$project->id}/collaborators", []);
+
+        $response->assertUnprocessable()->assertJsonValidationErrors(['email']);
+    }
+
+    public function test_owner_cannot_assign_themselves_to_the_project(): void
+    {
+        $owner = User::factory()->create();
+        $project = Project::factory()->for($owner, 'owner')->create();
+        Sanctum::actingAs($owner);
+
+        $response = $this->postJson("/api/projects/{$project->id}/collaborators", [
+            'email' => $owner->email,
+        ]);
+
+        $response->assertUnprocessable()->assertJsonValidationErrors(['email']);
+    }
+
+    public function test_collaborator_cannot_assign_other_users_to_the_project(): void
+    {
+        $owner = User::factory()->create();
+        $collaborator = User::factory()->create();
+        $stranger = User::factory()->create();
+        $project = Project::factory()->for($owner, 'owner')->create();
+        $project->grantAccessTo($collaborator, $owner);
+        Sanctum::actingAs($collaborator);
+
+        $response = $this->postJson("/api/projects/{$project->id}/collaborators", [
+            'email' => $stranger->email,
+        ]);
+
+        $response->assertForbidden();
+        $this->assertDatabaseMissing('project_user', [
+            'project_id' => $project->id,
+            'user_id' => $stranger->id,
+        ]);
+    }
+
+    public function test_guest_cannot_assign_users_to_a_project(): void
+    {
+        $project = Project::factory()->create();
+        $user = User::factory()->create();
+
+        $response = $this->postJson("/api/projects/{$project->id}/collaborators", [
+            'email' => $user->email,
+        ]);
+
+        $response->assertUnauthorized();
+    }
 }

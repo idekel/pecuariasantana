@@ -17,6 +17,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/projects', [ProjectController::class, 'index']);
     Route::post('/projects', [ProjectController::class, 'store']);
     Route::delete('/projects/{project}', [ProjectController::class, 'destroy']);
+    Route::post('/projects/{project}/collaborators', [ProjectController::class, 'addCollaborator']);
     Route::get('/projects/{project}/balance', [ProjectController::class, 'balance']);
 
     Route::get('/projects/{project}/yields/summary', [YieldController::class, 'summary']);

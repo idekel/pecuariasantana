@@ -3,13 +3,16 @@
 namespace App\Http\Controllers;
 
 use App\Enums\ProjectType;
+use App\Exceptions\CannotGrantAccessToOwnerException;
 use App\Http\Resources\ProjectResource;
 use App\Models\Project;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class ProjectController extends Controller
 {
@@ -56,6 +59,28 @@ class ProjectController extends Controller
         abort_unless($project->isOwnedBy($request->user()), 403);
 
         $project->delete();
+
+        return response()->noContent();
+    }
+
+    /**
+     * Grant a user access to the project, identified by their email. Only the owner may do this.
+     */
+    public function addCollaborator(Request $request, Project $project): Response
+    {
+        abort_unless($project->isOwnedBy($request->user()), 403);
+
+        $data = $request->validate([
+            'email' => ['required', 'email', Rule::exists('users', 'email')],
+        ]);
+
+        $user = User::where('email', $data['email'])->firstOrFail();
+
+        try {
+            $project->grantAccessTo($user, $request->user());
+        } catch (CannotGrantAccessToOwnerException $e) {
+            throw ValidationException::withMessages(['email' => $e->getMessage()]);
+        }
 
         return response()->noContent();
     }
