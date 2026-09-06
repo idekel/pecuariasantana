@@ -65,7 +65,7 @@ class ProjectControllerTest extends TestCase
 
     public function test_user_can_create_a_project(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->owner()->create();
         Sanctum::actingAs($user);
 
         $response = $this->postJson('/api/projects', [
@@ -86,9 +86,23 @@ class ProjectControllerTest extends TestCase
         ]);
     }
 
-    public function test_creating_a_project_requires_a_name_and_valid_type(): void
+    public function test_worker_cannot_create_a_project(): void
     {
         $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $response = $this->postJson('/api/projects', [
+            'name' => 'Backyard Flock',
+            'type' => 'hens',
+        ]);
+
+        $response->assertForbidden();
+        $this->assertDatabaseCount('projects', 0);
+    }
+
+    public function test_creating_a_project_requires_a_name_and_valid_type(): void
+    {
+        $user = User::factory()->owner()->create();
         Sanctum::actingAs($user);
 
         $response = $this->postJson('/api/projects', [

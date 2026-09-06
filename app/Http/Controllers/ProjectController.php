@@ -34,6 +34,8 @@ class ProjectController extends Controller
      */
     public function store(Request $request): JsonResponse
     {
+        abort_unless($request->user()->isOwner(), 403, 'Only users with the owner role can create projects.');
+
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'type' => ['required', Rule::enum(ProjectType::class)],
