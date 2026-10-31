@@ -82,6 +82,57 @@ class ExpenseControllerTest extends TestCase
         ]);
     }
 
+    public function test_user_can_record_an_expense_with_a_comment(): void
+    {
+        $owner = User::factory()->create();
+        $project = Project::factory()->for($owner, 'owner')->create();
+        Sanctum::actingAs($owner);
+
+        $response = $this->postJson("/api/projects/{$project->id}/expenses", [
+            'amount' => 20,
+            'type' => 'other',
+            'incurred_on' => '2026-08-06',
+            'comment' => 'Fence repair',
+        ]);
+
+        $response->assertCreated()->assertJsonPath('data.comment', 'Fence repair');
+        $this->assertDatabaseHas('expenses', [
+            'project_id' => $project->id,
+            'comment' => 'Fence repair',
+        ]);
+    }
+
+    public function test_recording_an_expense_without_a_comment_stores_null(): void
+    {
+        $owner = User::factory()->create();
+        $project = Project::factory()->for($owner, 'owner')->create();
+        Sanctum::actingAs($owner);
+
+        $response = $this->postJson("/api/projects/{$project->id}/expenses", [
+            'amount' => 20,
+            'type' => 'other',
+            'incurred_on' => '2026-08-06',
+        ]);
+
+        $response->assertCreated()->assertJsonPath('data.comment', null);
+    }
+
+    public function test_recording_an_expense_rejects_a_comment_longer_than_255_characters(): void
+    {
+        $owner = User::factory()->create();
+        $project = Project::factory()->for($owner, 'owner')->create();
+        Sanctum::actingAs($owner);
+
+        $response = $this->postJson("/api/projects/{$project->id}/expenses", [
+            'amount' => 20,
+            'type' => 'other',
+            'incurred_on' => '2026-08-06',
+            'comment' => str_repeat('a', 256),
+        ]);
+
+        $response->assertUnprocessable()->assertJsonValidationErrors(['comment']);
+    }
+
     public function test_collaborator_can_record_an_expense(): void
     {
         $owner = User::factory()->create();

@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['user_id', 'amount', 'type', 'incurred_on'])]
+#[Fillable(['user_id', 'amount', 'type', 'incurred_on', 'comment'])]
 class Expense extends Model
 {
     /** @use HasFactory<ExpenseFactory> */

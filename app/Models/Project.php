@@ -201,7 +201,7 @@ class Project extends Model
     /**
      * Record an expense for this project on behalf of a user with access to it.
      */
-    public function recordExpense(User $user, int|float $amount, ExpenseType|string $type, DateTimeInterface|string $incurredOn): Expense
+    public function recordExpense(User $user, int|float $amount, ExpenseType|string $type, DateTimeInterface|string $incurredOn, ?string $comment = null): Expense
     {
         if (! $this->hasAccess($user)) {
             throw UnauthorizedProjectActionException::recordExpense();
@@ -212,6 +212,7 @@ class Project extends Model
             'amount' => $amount,
             'type' => $type,
             'incurred_on' => $incurredOn,
+            'comment' => $comment,
         ]);
     }
 }

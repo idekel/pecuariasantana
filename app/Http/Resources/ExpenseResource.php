@@ -21,6 +21,7 @@ class ExpenseResource extends JsonResource
             'amount' => $this->amount,
             'type' => $this->type->value,
             'incurred_on' => $this->incurred_on->toDateString(),
+            'comment' => $this->comment,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

@@ -43,10 +43,11 @@ class ExpenseController extends Controller
             'amount' => ['required', 'numeric', 'min:0'],
             'type' => ['required', Rule::enum(ExpenseType::class)],
             'incurred_on' => ['required', 'date'],
+            'comment' => ['nullable', 'string', 'max:255'],
         ]);
 
         $expense = $this->handle(
-            fn () => $project->recordExpense($request->user(), $data['amount'], $data['type'], $data['incurred_on'])
+            fn () => $project->recordExpense($request->user(), $data['amount'], $data['type'], $data['incurred_on'], $data['comment'] ?? null)
         );
 
         return (new ExpenseResource($expense))
