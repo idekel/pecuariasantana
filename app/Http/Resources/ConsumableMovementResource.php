@@ -20,6 +20,7 @@ class ConsumableMovementResource extends JsonResource
             'user_id' => $this->user_id,
             'type' => $this->type->value,
             'quantity' => $this->quantity,
+            'cost' => $this->cost,
             'note' => $this->note,
             'created_at' => $this->created_at,
             'consumable' => new ConsumableResource($this->whenLoaded('consumable')),

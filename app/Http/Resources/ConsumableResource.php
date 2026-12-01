@@ -20,7 +20,6 @@ class ConsumableResource extends JsonResource
             'name' => $this->name,
             'unit' => $this->unit,
             'quantity' => $this->quantity,
-            'cost' => $this->cost,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

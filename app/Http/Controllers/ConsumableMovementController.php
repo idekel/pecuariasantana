@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ExpenseType;
 use App\Exceptions\InsufficientConsumableStockException;
 use App\Http\Resources\ConsumableMovementResource;
 use App\Models\Consumable;
@@ -10,6 +11,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class ConsumableMovementController extends Controller
@@ -27,15 +30,30 @@ class ConsumableMovementController extends Controller
     }
 
     /**
-     * Add material to a consumable's inventory.
+     * Add material to a consumable's inventory, optionally with what was paid for it. When
+     * `record_expense` is set, an expense for the cost is recorded in the same transaction, dated
+     * `expense_incurred_on` (the client's local date) or today.
      */
     public function add(Request $request, Consumable $consumable): JsonResponse
     {
         abort_unless($consumable->project->hasAccess($request->user()), 403);
 
-        $data = $this->validated($request);
+        $data = $this->validated($request) + $request->validate([
+            'cost' => ['nullable', 'numeric', 'min:0', 'required_if_accepted:record_expense'],
+            'record_expense' => ['sometimes', 'boolean'],
+            'expense_type' => ['required_if_accepted:record_expense', Rule::enum(ExpenseType::class)],
+            'expense_incurred_on' => ['nullable', 'date'],
+        ]);
 
-        $movement = $consumable->addStock($request->user(), $data['quantity'], $data['note'] ?? null);
+        $movement = DB::transaction(function () use ($request, $consumable, $data) {
+            $movement = $consumable->addStock($request->user(), $data['quantity'], $data['note'] ?? null, $data['cost'] ?? null);
+
+            if ($request->boolean('record_expense')) {
+                $consumable->project->recordExpense($request->user(), $data['cost'], $data['expense_type'], $data['expense_incurred_on'] ?? today()->toDateString(), $consumable->name);
+            }
+
+            return $movement;
+        });
 
         return $this->respond($movement, $consumable);
     }

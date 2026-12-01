@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
 
-#[Fillable(['name', 'unit', 'quantity', 'cost'])]
+#[Fillable(['name', 'unit', 'quantity'])]
 class Consumable extends Model
 {
     /** @use HasFactory<ConsumableFactory> */
@@ -27,7 +27,6 @@ class Consumable extends Model
     {
         return [
             'quantity' => 'float',
-            'cost' => 'float',
         ];
     }
 
@@ -42,11 +41,11 @@ class Consumable extends Model
     }
 
     /**
-     * Add material to inventory and record the movement.
+     * Add material to inventory and record the movement, optionally with what was paid for it.
      */
-    public function addStock(User $user, int|float $quantity, ?string $note = null): ConsumableMovement
+    public function addStock(User $user, int|float $quantity, ?string $note = null, int|float|null $cost = null): ConsumableMovement
     {
-        return $this->recordMovement($user, ConsumableMovementType::Addition, $quantity, $note);
+        return $this->recordMovement($user, ConsumableMovementType::Addition, $quantity, $note, $cost);
     }
 
     /**
@@ -64,15 +63,16 @@ class Consumable extends Model
     /**
      * Apply a stock movement to this consumable and persist a ledger entry for it.
      */
-    private function recordMovement(User $user, ConsumableMovementType $type, int|float $quantity, ?string $note): ConsumableMovement
+    private function recordMovement(User $user, ConsumableMovementType $type, int|float $quantity, ?string $note, int|float|null $cost = null): ConsumableMovement
     {
-        return DB::transaction(function () use ($user, $type, $quantity, $note) {
+        return DB::transaction(function () use ($user, $type, $quantity, $note, $cost) {
             $this->increment('quantity', $type->sign() * $quantity);
 
             return $this->movements()->create([
                 'user_id' => $user->id,
                 'type' => $type,
                 'quantity' => $quantity,
+                'cost' => $cost,
                 'note' => $note,
             ]);
         });

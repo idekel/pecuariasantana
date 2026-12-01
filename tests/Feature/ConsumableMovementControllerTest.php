@@ -40,6 +40,67 @@ class ConsumableMovementControllerTest extends TestCase
         ]);
     }
 
+    public function test_adding_material_stores_its_cost_without_recording_an_expense(): void
+    {
+        $owner = User::factory()->create();
+        $project = Project::factory()->for($owner, 'owner')->create();
+        $consumable = Consumable::factory()->for($project)->create(['quantity' => 10]);
+        Sanctum::actingAs($owner);
+
+        $response = $this->postJson("/api/consumables/{$consumable->id}/additions", [
+            'quantity' => 5,
+            'cost' => 42.5,
+        ]);
+
+        $response->assertCreated()->assertJsonPath('data.cost', 42.5);
+        $this->assertDatabaseHas('consumable_movements', ['consumable_id' => $consumable->id, 'cost' => 42.5]);
+        $this->assertDatabaseCount('expenses', 0);
+    }
+
+    public function test_adding_material_can_record_an_expense_for_its_cost(): void
+    {
+        $owner = User::factory()->create();
+        $project = Project::factory()->for($owner, 'owner')->create();
+        $consumable = Consumable::factory()->for($project)->create(['name' => 'Layer Feed', 'quantity' => 10]);
+        Sanctum::actingAs($owner);
+
+        $response = $this->postJson("/api/consumables/{$consumable->id}/additions", [
+            'quantity' => 5,
+            'cost' => 42.5,
+            'record_expense' => true,
+            'expense_type' => 'feed',
+            'expense_incurred_on' => '2026-11-28',
+        ]);
+
+        $response->assertCreated()->assertJsonPath('data.consumable.quantity', 15);
+        $this->assertDatabaseHas('expenses', [
+            'project_id' => $project->id,
+            'user_id' => $owner->id,
+            'amount' => 42.5,
+            'type' => 'feed',
+            'incurred_on' => '2026-11-28',
+            'comment' => 'Layer Feed',
+        ]);
+    }
+
+    public function test_recording_an_expense_for_added_material_requires_cost_and_expense_type(): void
+    {
+        $owner = User::factory()->create();
+        $project = Project::factory()->for($owner, 'owner')->create();
+        $consumable = Consumable::factory()->for($project)->create(['quantity' => 10]);
+        Sanctum::actingAs($owner);
+
+        $response = $this->postJson("/api/consumables/{$consumable->id}/additions", [
+            'quantity' => 5,
+            'record_expense' => true,
+        ]);
+
+        $response->assertUnprocessable()->assertJsonValidationErrors(['cost', 'expense_type']);
+        $this->assertDatabaseHas('consumables', ['id' => $consumable->id, 'quantity' => 10]);
+        $this->assertDatabaseCount('consumable_movements', 0);
+        $this->assertDatabaseCount('expenses', 0);
+    }
+
     public function test_user_with_access_can_subtract_material_from_inventory(): void
     {
         $owner = User::factory()->create();

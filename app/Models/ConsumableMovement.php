@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['user_id', 'type', 'quantity', 'note'])]
+#[Fillable(['user_id', 'type', 'quantity', 'cost', 'note'])]
 class ConsumableMovement extends Model
 {
     /** @use HasFactory<ConsumableMovementFactory> */
@@ -25,6 +25,7 @@ class ConsumableMovement extends Model
         return [
             'type' => ConsumableMovementType::class,
             'quantity' => 'float',
+            'cost' => 'float',
         ];
     }
 

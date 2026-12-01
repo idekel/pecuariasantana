@@ -28,8 +28,9 @@ class ConsumableController extends Controller
     }
 
     /**
-     * Create a named consumable for a project, optionally with an opening stock level and cost.
-     * When `record_expense` is set, an expense for the cost is recorded in the same transaction, dated
+     * Create a named consumable for a project, optionally with an opening stock level. Opening stock is
+     * recorded as the first addition in the movement history, carrying its `cost` if given. When
+     * `record_expense` is set, an expense for the cost is recorded in the same transaction, dated
      * `expense_incurred_on` (the client's local date) or today.
      */
     public function store(Request $request, Project $project): JsonResponse
@@ -39,7 +40,7 @@ class ConsumableController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'unit' => ['nullable', 'string', 'max:50'],
-            'quantity' => ['nullable', 'numeric', 'min:0'],
+            'quantity' => ['nullable', 'numeric', 'min:0', 'required_with:cost', Rule::when($request->filled('cost'), ['gt:0'])],
             'cost' => ['nullable', 'numeric', 'min:0', 'required_if_accepted:record_expense'],
             'record_expense' => ['sometimes', 'boolean'],
             'expense_type' => ['required_if_accepted:record_expense', Rule::enum(ExpenseType::class)],
@@ -50,9 +51,12 @@ class ConsumableController extends Controller
             $consumable = $project->consumables()->create([
                 'name' => $data['name'],
                 'unit' => $data['unit'] ?? null,
-                'quantity' => $data['quantity'] ?? 0,
-                'cost' => $data['cost'] ?? null,
+                'quantity' => 0,
             ]);
+
+            if (($data['quantity'] ?? 0) > 0) {
+                $consumable->addStock($request->user(), $data['quantity'], null, $data['cost'] ?? null);
+            }
 
             if ($request->boolean('record_expense')) {
                 $project->recordExpense($request->user(), $data['cost'], $data['expense_type'], $data['expense_incurred_on'] ?? today()->toDateString(), $consumable->name);
@@ -77,7 +81,7 @@ class ConsumableController extends Controller
     }
 
     /**
-     * Rename a consumable or adjust its unit label. Cost is only changed when the request includes it.
+     * Rename a consumable or adjust its unit label.
      */
     public function update(Request $request, Consumable $consumable): ConsumableResource
     {
@@ -86,13 +90,11 @@ class ConsumableController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'unit' => ['nullable', 'string', 'max:50'],
-            'cost' => ['nullable', 'numeric', 'min:0'],
         ]);
 
         $consumable->update([
             'name' => $data['name'],
             'unit' => $data['unit'] ?? null,
-            ...($request->exists('cost') ? ['cost' => $data['cost']] : []),
         ]);
 
         return new ConsumableResource($consumable);

@@ -73,7 +73,7 @@ class ConsumableControllerTest extends TestCase
         ]);
     }
 
-    public function test_creating_a_consumable_stores_its_cost_without_recording_an_expense(): void
+    public function test_opening_stock_is_recorded_as_an_addition_with_its_cost(): void
     {
         $owner = User::factory()->create();
         $project = Project::factory()->for($owner, 'owner')->create();
@@ -85,9 +85,43 @@ class ConsumableControllerTest extends TestCase
             'cost' => 85.5,
         ]);
 
-        $response->assertCreated()->assertJsonPath('data.cost', 85.5);
-        $this->assertDatabaseHas('consumables', ['name' => 'Layer Feed', 'cost' => 85.5]);
+        $response->assertCreated()
+            ->assertJsonPath('data.quantity', 10)
+            ->assertJsonMissingPath('data.cost');
+        $consumable = Consumable::firstWhere('name', 'Layer Feed');
+        $this->assertEquals(10, $consumable->quantity);
+        $this->assertDatabaseHas('consumable_movements', [
+            'consumable_id' => $consumable->id,
+            'user_id' => $owner->id,
+            'type' => 'addition',
+            'quantity' => 10,
+            'cost' => 85.5,
+        ]);
         $this->assertDatabaseCount('expenses', 0);
+    }
+
+    public function test_creating_a_consumable_without_opening_stock_records_no_movement(): void
+    {
+        $owner = User::factory()->create();
+        $project = Project::factory()->for($owner, 'owner')->create();
+        Sanctum::actingAs($owner);
+
+        $this->postJson("/api/projects/{$project->id}/consumables", ['name' => 'Vitamins'])->assertCreated();
+
+        $this->assertDatabaseCount('consumable_movements', 0);
+    }
+
+    public function test_cost_requires_opening_stock(): void
+    {
+        $owner = User::factory()->create();
+        $project = Project::factory()->for($owner, 'owner')->create();
+        Sanctum::actingAs($owner);
+
+        $this->postJson("/api/projects/{$project->id}/consumables", ['name' => 'Feed', 'cost' => 20])
+            ->assertUnprocessable()->assertJsonValidationErrors(['quantity']);
+        $this->postJson("/api/projects/{$project->id}/consumables", ['name' => 'Feed', 'quantity' => 0, 'cost' => 20])
+            ->assertUnprocessable()->assertJsonValidationErrors(['quantity']);
+        $this->assertDatabaseCount('consumables', 0);
     }
 
     public function test_creating_a_consumable_can_record_an_expense_for_its_cost(): void
@@ -220,34 +254,6 @@ class ConsumableControllerTest extends TestCase
             'name' => 'Layer Feed',
             'unit' => 'bags',
         ]);
-    }
-
-    public function test_user_can_update_a_consumables_cost(): void
-    {
-        $owner = User::factory()->create();
-        $project = Project::factory()->for($owner, 'owner')->create();
-        $consumable = Consumable::factory()->for($project)->create(['name' => 'Feed', 'cost' => 40]);
-        Sanctum::actingAs($owner);
-
-        $response = $this->patchJson("/api/consumables/{$consumable->id}", [
-            'name' => 'Feed',
-            'cost' => 55.25,
-        ]);
-
-        $response->assertOk()->assertJsonPath('data.cost', 55.25);
-        $this->assertDatabaseHas('consumables', ['id' => $consumable->id, 'cost' => 55.25]);
-    }
-
-    public function test_renaming_a_consumable_without_cost_keeps_its_cost(): void
-    {
-        $owner = User::factory()->create();
-        $project = Project::factory()->for($owner, 'owner')->create();
-        $consumable = Consumable::factory()->for($project)->create(['name' => 'Feed', 'cost' => 40]);
-        Sanctum::actingAs($owner);
-
-        $this->patchJson("/api/consumables/{$consumable->id}", ['name' => 'Layer Feed'])->assertOk();
-
-        $this->assertDatabaseHas('consumables', ['id' => $consumable->id, 'name' => 'Layer Feed', 'cost' => 40]);
     }
 
     public function test_user_without_access_cannot_rename_a_consumable(): void
