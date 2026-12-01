@@ -40,6 +40,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/projects/{project}/expenses', [ExpenseController::class, 'store']);
 
     Route::get('/projects/{project}/consumables', [ConsumableController::class, 'index']);
+    Route::get('/projects/{project}/consumables/stock-value', [ConsumableController::class, 'stockValue']);
     Route::post('/projects/{project}/consumables', [ConsumableController::class, 'store']);
     Route::get('/consumables/{consumable}', [ConsumableController::class, 'show']);
     Route::patch('/consumables/{consumable}', [ConsumableController::class, 'update']);

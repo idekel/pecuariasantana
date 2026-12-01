@@ -10,6 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
@@ -25,6 +26,38 @@ class ConsumableController extends Controller
         return ConsumableResource::collection(
             $project->consumables()->orderBy('name')->get()
         );
+    }
+
+    /**
+     * Value of a project's unused consumable stock at the start and end of a date range, and the
+     * change between them. Days are taken in the client's `timezone` (default: the app's).
+     */
+    public function stockValue(Request $request, Project $project): JsonResponse
+    {
+        abort_unless($project->hasAccess($request->user()), 403);
+
+        $data = $request->validate([
+            'start_date' => ['required', 'date'],
+            'end_date' => ['required', 'date', 'after_or_equal:start_date'],
+            'timezone' => ['nullable', 'timezone:all'],
+        ]);
+
+        $timezone = $data['timezone'] ?? config('app.timezone');
+        $rangeStart = Carbon::parse($data['start_date'], $timezone)->startOfDay();
+        $rangeEnd = Carbon::parse($data['end_date'], $timezone)->addDay()->startOfDay();
+
+        $consumables = $project->consumables()->with('movements')->get();
+        $opening = $consumables->sum(fn (Consumable $consumable) => $consumable->stockValueBefore($rangeStart));
+        $closing = $consumables->sum(fn (Consumable $consumable) => $consumable->stockValueBefore($rangeEnd));
+
+        return response()->json([
+            'project_id' => $project->id,
+            'start_date' => $data['start_date'],
+            'end_date' => $data['end_date'],
+            'opening_value' => round($opening, 2),
+            'closing_value' => round($closing, 2),
+            'change' => round($closing - $opening, 2),
+        ]);
     }
 
     /**
