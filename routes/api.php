@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\EmailVerificationController;
+use App\Http\Controllers\BirdMovementController;
 use App\Http\Controllers\ConsumableController;
 use App\Http\Controllers\ConsumableMovementController;
 use App\Http\Controllers\ExpenseController;
@@ -48,4 +49,10 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/consumables/{consumable}/movements', [ConsumableMovementController::class, 'index']);
     Route::post('/consumables/{consumable}/additions', [ConsumableMovementController::class, 'add']);
     Route::post('/consumables/{consumable}/subtractions', [ConsumableMovementController::class, 'subtract']);
+
+    Route::get('/projects/{project}/birds', [BirdMovementController::class, 'summary']);
+    Route::get('/projects/{project}/birds/movements', [BirdMovementController::class, 'index']);
+    Route::post('/projects/{project}/birds/additions', [BirdMovementController::class, 'add']);
+    Route::post('/projects/{project}/birds/deaths', [BirdMovementController::class, 'recordDeaths']);
+    Route::post('/projects/{project}/birds/removals', [BirdMovementController::class, 'remove']);
 });

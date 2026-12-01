@@ -2,9 +2,13 @@
 
 namespace App\Models;
 
+use App\Enums\BirdDeathCause;
+use App\Enums\BirdMovementType;
+use App\Enums\BirdRemovalReason;
 use App\Enums\ExpenseType;
 use App\Enums\ProjectType;
 use App\Exceptions\CannotGrantAccessToOwnerException;
+use App\Exceptions\InsufficientBirdCountException;
 use App\Exceptions\InvalidSaleQuantityException;
 use App\Exceptions\InvalidYieldQuantityException;
 use App\Exceptions\UnauthorizedProjectActionException;
@@ -19,6 +23,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\DB;
 
 #[Fillable(['name', 'type'])]
 class Project extends Model
@@ -69,6 +74,11 @@ class Project extends Model
     public function consumables(): HasMany
     {
         return $this->hasMany(Consumable::class);
+    }
+
+    public function birdMovements(): HasMany
+    {
+        return $this->hasMany(BirdMovement::class);
     }
 
     public function isOwnedBy(User $user): bool
@@ -214,5 +224,100 @@ class Project extends Model
             'incurred_on' => $incurredOn,
             'comment' => $comment,
         ]);
+    }
+
+    /**
+     * Birds added, dead and removed over the project's life, and the resulting count on hand.
+     *
+     * @return array{count: int, added: int, died: int, removed: int}
+     */
+    public function birdTotals(): array
+    {
+        $totals = $this->birdMovements()
+            ->toBase()
+            ->selectRaw('type, SUM(quantity) as total')
+            ->groupBy('type')
+            ->pluck('total', 'type');
+
+        $added = (int) ($totals[BirdMovementType::Addition->value] ?? 0);
+        $died = (int) ($totals[BirdMovementType::Death->value] ?? 0);
+        $removed = (int) ($totals[BirdMovementType::Removal->value] ?? 0);
+
+        return [
+            'count' => $added - $died - $removed,
+            'added' => $added,
+            'died' => $died,
+            'removed' => $removed,
+        ];
+    }
+
+    /**
+     * The number of birds currently on hand.
+     */
+    public function birdCount(): int
+    {
+        return $this->birdTotals()['count'];
+    }
+
+    /**
+     * Record birds coming into the project, optionally with what was paid for them.
+     */
+    public function addBirds(User $user, int $quantity, DateTimeInterface|string $occurredOn, ?string $note = null, int|float|null $cost = null): BirdMovement
+    {
+        return $this->recordBirdMovement($user, BirdMovementType::Addition, $quantity, $occurredOn, [
+            'cost' => $cost,
+            'note' => $note,
+        ]);
+    }
+
+    /**
+     * Record birds that died, with the cause of death.
+     */
+    public function recordBirdDeaths(User $user, int $quantity, DateTimeInterface|string $occurredOn, BirdDeathCause|string $cause, ?string $note = null): BirdMovement
+    {
+        return $this->recordBirdMovement($user, BirdMovementType::Death, $quantity, $occurredOn, [
+            'cause' => $cause,
+            'note' => $note,
+        ]);
+    }
+
+    /**
+     * Record birds leaving the project for a reason other than death (sold, slaughtered, culled...).
+     */
+    public function removeBirds(User $user, int $quantity, DateTimeInterface|string $occurredOn, BirdRemovalReason|string $reason, ?string $note = null): BirdMovement
+    {
+        return $this->recordBirdMovement($user, BirdMovementType::Removal, $quantity, $occurredOn, [
+            'reason' => $reason,
+            'note' => $note,
+        ]);
+    }
+
+    /**
+     * Persist a bird ledger entry, refusing to take out more birds than are on hand.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    private function recordBirdMovement(User $user, BirdMovementType $type, int $quantity, DateTimeInterface|string $occurredOn, array $attributes): BirdMovement
+    {
+        return DB::transaction(function () use ($user, $type, $quantity, $occurredOn, $attributes) {
+            // Lock the project row so two concurrent deaths/removals can't both pass the count check.
+            static::query()->whereKey($this->getKey())->lockForUpdate()->first();
+
+            if ($type->sign() < 0) {
+                $available = $this->birdCount();
+
+                if ($quantity > $available) {
+                    throw InsufficientBirdCountException::forProject($this, $quantity, $available);
+                }
+            }
+
+            return $this->birdMovements()->create([
+                'user_id' => $user->id,
+                'type' => $type,
+                'quantity' => $quantity,
+                'occurred_on' => $occurredOn,
+                ...$attributes,
+            ]);
+        });
     }
 }
