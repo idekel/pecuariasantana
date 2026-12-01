@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
 
-#[Fillable(['name', 'unit', 'quantity'])]
+#[Fillable(['name', 'unit', 'quantity', 'cost'])]
 class Consumable extends Model
 {
     /** @use HasFactory<ConsumableFactory> */
@@ -27,6 +27,7 @@ class Consumable extends Model
     {
         return [
             'quantity' => 'float',
+            'cost' => 'float',
         ];
     }
 
