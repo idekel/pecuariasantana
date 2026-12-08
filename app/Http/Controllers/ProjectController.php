@@ -103,4 +103,35 @@ class ProjectController extends Controller
             'difference' => sprintf('%0.2f', $totalYield - $totalSold),
         ]);
     }
+
+    /**
+     * Value of the product (eggs or pounds) produced but not yet sold as of `end_date`: everything
+     * yielded up to that day minus everything sold up to it, at the average sale price of the sales
+     * up to it. A single snapshot, so a long range counts unsold product once.
+     */
+    public function unsoldValue(Request $request, Project $project): JsonResponse
+    {
+        abort_unless($project->hasAccess($request->user()), 403);
+
+        $data = $request->validate([
+            'end_date' => ['required', 'date'],
+        ]);
+
+        $totalYield = (float) $project->yields()->whereDate('produced_on', '<=', $data['end_date'])->sum('quantity');
+        $sales = $project->sales()->whereDate('sold_on', '<=', $data['end_date']);
+        $totalSold = (float) (clone $sales)->sum('quantity');
+        $totalAmount = (float) (clone $sales)->sum('amount');
+
+        $unsold = max($totalYield - $totalSold, 0);
+        $averagePrice = $totalSold > 0 ? $totalAmount / $totalSold : 0;
+
+        return response()->json([
+            'project_id' => $project->id,
+            'end_date' => $data['end_date'],
+            'unit' => $project->type->yieldUnit(),
+            'unsold_quantity' => round($unsold, 2),
+            'average_price' => round($averagePrice, 4),
+            'value' => round($unsold * $averagePrice, 2),
+        ]);
+    }
 }
